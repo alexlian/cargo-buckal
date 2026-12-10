@@ -55,8 +55,8 @@ impl BuckalContext {
         let platform_features = features::platform_features(manifest_path.as_deref());
         if !platform_features.is_empty() {
             // Anything an unreachable package still depends on keeps the union:
-            // the emitter does not prune dep edges, so an unreachable package is
-            // still built, still against its original features.
+            // an unreachable package still gets a rule, still against its
+            // original features.
             let pinned = features::pinned_to_union(&nodes_map, &packages_map, &platform_features);
             for (pkg_id, node) in nodes_map.iter_mut() {
                 if pinned.contains(pkg_id) {
@@ -81,6 +81,9 @@ impl BuckalContext {
                 node.features.retain(|f| enabled.contains(&f.to_string()));
             }
         }
+        // With the features final, drop the edges to optional deps none of them
+        // activates: cargo would link nothing there, so neither does the rule.
+        features::prune_inactive_optional_deps(&mut nodes_map, &packages_map);
         let lock_path = cargo_metadata.workspace_root.join("Cargo.lock");
         let lock_content =
             std::fs::read_to_string(&lock_path).unwrap_or_exit_ctx("failed to read Cargo.lock");
