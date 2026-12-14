@@ -136,6 +136,11 @@ impl Config {
             .join("config.toml")
     }
 
+    /// Whether `buck2_binary` is the default bare name, found on `PATH`.
+    pub fn has_default_buck2_binary(&self) -> bool {
+        is_default_buck2_binary(&self.buck2_binary)
+    }
+
     /// Get the default registry name, or "buck2hub" if not set
     pub fn default_registry(&self) -> &str {
         self.registry.default.as_deref().unwrap_or("buck2hub")
