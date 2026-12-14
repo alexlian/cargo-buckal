@@ -1,6 +1,7 @@
 pub mod assets;
 pub mod buck;
 pub mod buck2;
+pub mod buck2_probe;
 pub mod buckify;
 pub mod bundles;
 pub mod cache;

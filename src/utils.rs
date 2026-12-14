@@ -1,5 +1,5 @@
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::{io, process::Command, str::FromStr};
@@ -13,7 +13,9 @@ use colored::Colorize;
 use inquire::Select;
 
 use crate::buck2::Buck2Command;
+use crate::buck2_probe::{self, Buck2Setup};
 use crate::cache::BuckalCache;
+use crate::config::Config;
 use crate::{RUST_CRATES_ROOT, RUST_GIT_ROOT, RUST_LOCAL_ROOT};
 
 #[macro_export]
@@ -88,15 +90,28 @@ macro_rules! buckal_warn {
     }};
 }
 
-pub fn check_buck2_installed() -> bool {
-    Buck2Command::new()
-        .arg("--help")
-        .output()
-        .map(|output| output.status.success())
-        .unwrap_or(false)
+/// Run the availability probe; [`crate::buck2_probe`] classifies the result.
+fn run_buck2_probe() -> io::Result<std::process::Output> {
+    Buck2Command::new().arg(buck2_probe::PROBE_ARG).output()
 }
 
+fn buck2_setup<'a>(config: &'a Config, config_path: &'a Path, cwd: &'a Path) -> Buck2Setup<'a> {
+    Buck2Setup {
+        binary: &config.buck2_binary,
+        explicit_config: (!config.has_default_buck2_binary()).then_some(config_path),
+        project_dir: cwd,
+        interactive: io::stdin().is_terminal(),
+    }
+}
+
+/// Offer to install Buck2. Refuses, without prompting, wherever
+/// [`buck2_probe::refuse_prompt`] does.
 pub fn prompt_buck2_installation() -> io::Result<bool> {
+    let config = Config::load();
+    let config_path = Config::config_path();
+    let cwd = std::env::current_dir()?;
+    buck2_probe::refuse_prompt(&buck2_setup(&config, &config_path, &cwd))?;
+
     println!();
     println!(
         "{} {}",
@@ -143,7 +158,17 @@ pub fn prompt_buck2_installation() -> io::Result<bool> {
             println!("{} {}", "🔍".blue(), "Verifying installation...".blue());
 
             // Check if installation was successful
-            if check_buck2_installed() {
+            let available =
+                buck2_probe::verify_after_install(&config.buck2_binary, run_buck2_probe())
+                    .inspect_err(|_| {
+                        println!(
+                            "{} {}",
+                            "❌".red(),
+                            "Buck2 was installed, but the configured executable failed to run."
+                                .red()
+                        );
+                    })?;
+            if available {
                 println!("{} {}", "🎉".green(), "Buck2 is now available!".green());
                 Ok(true)
             } else {
@@ -282,16 +307,16 @@ fn show_manual_installation() {
     println!();
 }
 
+/// Proceed only when the configured Buck2 runs; see [`buck2_probe::ensure`].
 pub fn ensure_buck2_installed() -> io::Result<()> {
-    if !check_buck2_installed() {
-        let installed = prompt_buck2_installation()?;
-        if !installed {
-            return Err(io::Error::other(
-                "Buck2 is required but not installed. Please install Buck2 and try again.",
-            ));
-        }
-    }
-    Ok(())
+    let config = Config::load();
+    let config_path = Config::config_path();
+    let cwd = std::env::current_dir()?;
+    buck2_probe::ensure(
+        &buck2_setup(&config, &config_path, &cwd),
+        run_buck2_probe,
+        prompt_buck2_installation,
+    )
 }
 
 /// Get the root directory of the Buck2 project by running `buck2 root --kind project`.
