@@ -199,7 +199,10 @@ fn extract_dir(dest: &Path, dir: &Dir) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PLATFORMS_ASSET, extract_buck2_assets, platform_blocks, upgrade_platform_assets};
+    use super::{
+        PLATFORMS_ASSET, TOOLCHAINS_ASSET, extract_buck2_assets, platform_blocks,
+        upgrade_platform_assets,
+    };
     use tempfile::TempDir;
 
     /// `verify_deps.bxl` filters nodes on `rule_type`, which names the `.bzl`
@@ -220,6 +223,25 @@ mod tests {
                 assert!(list.contains(&entry), "_RUST_RULES is missing {entry}");
             }
         }
+    }
+
+    /// The prelude renamed `system_rust_toolchain`'s `rustc_target_triple` to
+    /// `target_triple`, and each prelude rejects the other name, so the template
+    /// must pick one at load time rather than spell either as a keyword.
+    #[test]
+    fn demo_rust_bzl_supports_both_target_triple_names() {
+        let bzl = TOOLCHAINS_ASSET
+            .get_file("rust/demo_rust.bzl")
+            .and_then(|f| f.contents_utf8())
+            .expect("embedded demo_rust.bzl");
+        assert!(bzl.contains("**{_TRIPLE_ATTR: select({"));
+        for name in ["\"target_triple\"", "\"rustc_target_triple\""] {
+            assert!(bzl.contains(name), "demo_rust.bzl does not handle {name}");
+        }
+        assert!(
+            !bzl.contains("target_triple = select("),
+            "the triple must not be passed under a fixed attribute name"
+        );
     }
 
     /// A `platforms/BUCK` as an older cargo-buckal generated it: four of the
