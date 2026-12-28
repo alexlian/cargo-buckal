@@ -2,6 +2,12 @@
 
 load("@prelude//toolchains:rust.bzl", "system_rust_toolchain")
 
+# Newer preludes name the triple attribute `target_triple`; older ones
+# `rustc_target_triple`. Each rejects the other name. The rename landed together
+# with `system_rust_toolchain` becoming a macro around the rule, so the type of
+# the symbol says which prelude this is.
+_TRIPLE_ATTR = "target_triple" if type(system_rust_toolchain) == "function" else "rustc_target_triple"
+
 def system_demo_rust_toolchain():
     # Buck prelude only maps a small set of CPU constraints to Rust triples by
     # default. We provide an explicit mapping so `--target-platforms` works.
@@ -17,7 +23,9 @@ def system_demo_rust_toolchain():
     # matches.
     system_rust_toolchain(
         name = "rust",
-        rustc_target_triple = select({
+        default_edition = "2021",
+        visibility = ["PUBLIC"],
+        **{_TRIPLE_ATTR: select({
             "buckal//platforms:linux-arm64": "aarch64-unknown-linux-gnu",
             "buckal//platforms:linux-x86_64": "x86_64-unknown-linux-gnu",
             "buckal//platforms:macos-arm64": "aarch64-apple-darwin",
@@ -28,7 +36,5 @@ def system_demo_rust_toolchain():
             "prelude//os/constraints:macos": "aarch64-apple-darwin",
             "prelude//os/constraints:windows": "x86_64-pc-windows-msvc",
             "DEFAULT": "x86_64-unknown-linux-gnu",
-        }),
-        default_edition = "2021",
-        visibility = ["PUBLIC"],
+        })}
     )
